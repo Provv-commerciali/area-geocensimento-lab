@@ -121,6 +121,19 @@ export async function listZoneAddressAccesses(zoneId:string,limit=100,offset=0):
   if(error)throw new Error(error.message);return z.array(accessRow).parse(data).map(mapAccess);
 }
 
+export async function listMapAddressAccesses(zoneIds: string[]): Promise<AddressAccess[]> {
+  const accesses = new Map<string, AddressAccess>();
+  const pageSize = 200;
+  for (const zoneId of zoneIds) {
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await listZoneAddressAccesses(zoneId, pageSize, offset);
+      for (const access of page) accesses.set(access.id, access);
+      if (page.length < pageSize) break;
+    }
+  }
+  return [...accesses.values()];
+}
+
 export async function getZoneAccessCounts(zoneId:string):Promise<ZoneAccessCounts>{
   if(!hasSupabaseEnvironment()){const zone=demoZones.find(item=>item.id===zoneId);const accesses=zone?demoCivics.filter(c=>zone.streetIds.includes(c.streetId)):[];const located=accesses.filter(c=>c.location).length;return{streetCount:zone?.streetIds.length??0,accessCount:accesses.length,locatedCount:located,unlocatedCount:accesses.length-located};}
   const db=await createClient();const {data,error}=await db.rpc("zone_access_counts_lab",{p_zone_id:zoneId});

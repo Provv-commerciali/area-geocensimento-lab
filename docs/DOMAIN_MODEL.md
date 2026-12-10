@@ -16,11 +16,11 @@ The canonical structure is `Municipality → Street → AddressAccess`; `CensusZ
 
 Each geographic observation preserves raw ANNCSU coordinate text, `EPSG:6706` source CRS, numeric(10,7) horizontal ordinates, method and source provenance, and a canonical PostGIS `geometry(Point,6706)` only for validated points. Anomalies are quarantined; missing coordinates do not remove an Access. Operational observations and explicit effective selections are separate, so a verified choice is not replaced by monthly official data. Browser rendering must use a documented EPSG:6706 transform, not an implicit WGS84 cast.
 
-GeoCensimento territory consists of all AddressAccesses on the Streets assigned to the agency's Zones, including accesses with no CensusRecord. Record, Complex, commercial state and Catasto are overlays. In the first LAB cutover the database-mode map is deliberately degraded to a bounded territorial foundation panel until the Access-based map is implemented; historical Civic/map prose below documents the pre-cutover LAB only.
+GeoCensimento territory consists of all AddressAccesses on the Streets assigned to the agency's Zones, including accesses with no CensusRecord. The database-mode map draws one point per located AddressAccess, keeps unlocated accesses in the counters and counts valid ANNCSU observations separately from operator-verified locations and geocoder candidates. Zone and Street filter the territory. Contact filters affect only the Contact overlay. Complex links and free Catasto remain overlays. Historical Civic/map prose below documents the pre-cutover LAB.
 
 The LAB retains logical `ownership_scope` but has no invented production tenant key or master RBAC. Physical multi-tenant RLS and approval authority remain production bindings. The `civicId` label in some contact forms is a transitional UI adapter carrying an AddressAccess UUID; there is no `civics` persistence table.
 
-The transitional Contact location projection explicitly transforms effective EPSG:6706 points to EPSG:4326 in PostGIS for the existing coordinate picker. It does not mutate the source point or treat the frames as aliases. The canonical GeoCensimento map will consume AddressAccess observations directly in a later approved milestone.
+The transitional Contact location projection explicitly transforms effective EPSG:6706 points to EPSG:4326 in PostGIS for the existing coordinate picker. GeoCensimento reads the effective AddressAccess observation and transforms coordinates to EPSG:3857 according to their source CRS.
 
 ## Territory
 

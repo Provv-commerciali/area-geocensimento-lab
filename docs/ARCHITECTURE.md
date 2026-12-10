@@ -17,15 +17,15 @@ Runtime pages request only the repository resources they render. Contextual Zone
 
 The Censimento dashboard consumes the existing record projection and derives one deterministic snapshot for current operational workload, monthly event performance, zone composition and commercial deadlines. Current ownership and historical event attribution are deliberately separate. Database triggers capture the authenticated actor for creation, first Notizia, appraisal and first agency acquisition; no historical actor is inferred. UI filters operate on this already-loaded bounded LAB projection and never call external providers.
 
-GeoCensimento reuses these identifiers and relationships through a client-only OpenLayers boundary fed by server-loaded, authenticated Censimento data. External providers remain isolated behind adapters and server routes.
+GeoCensimento reuses these identifiers and relationships through a client-only OpenLayers boundary fed by server-loaded, authenticated Censimento data. The repository pages the existing security-invoker `zone_address_accesses_lab` RPC for the assigned Zones and deduplicates by AddressAccess ID when a Street belongs to multiple Zones. The browser filters this territory by Zone and Street and applies Contact filters to the Contact overlay. External providers remain isolated behind adapters and server routes.
 
 ```text
-authenticated page → CensusRepository → shared operational-state derivation → civic aggregation → OpenLayers vector/cluster
+authenticated page → assigned AddressAccesses + CensusRepository overlays → OpenLayers vector/cluster
                                                      browser → same-origin WMS proxy → official AdE WMS
                                                      explicit search → same-origin geocoding route → provider adapter
 ```
 
-The browser receives serializable domain data and never a Supabase service-role key. One WGS84 PostGIS point is cached on `Civic`, reused by all associated contacts. EPSG:4258 is registered explicitly in OpenLayers before an `ImageWMS` requests the official orange `fabbricati` overlay and reprojects its single view image onto EPSG:3857; parcel queries use the separate queryable layer. WMS parameters are allowlisted by a same-origin route because the verified upstream response does not expose CORS. Provider failures are non-fatal.
+The browser receives serializable domain data and never a Supabase service-role key. GeoCensimento draws the effective AddressAccess observation using the explicit EPSG:6706 or EPSG:4326 transform to EPSG:3857. EPSG:4258 is registered explicitly in OpenLayers before an `ImageWMS` requests the official orange `fabbricati` overlay and reprojects its single view image onto EPSG:3857; parcel queries use the separate queryable layer. WMS parameters are allowlisted by a same-origin route because the verified upstream response does not expose CORS. Provider failures are non-fatal.
 
 The GeoCensimento page loads its bounded application projection once per navigation and filters it locally; it does not reload the database or geocode on pan. Contact detail reads are constrained by record and Subject context. The GiST index and provider boundary prepare viewport queries for larger volumes.
 

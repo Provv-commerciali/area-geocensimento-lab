@@ -19,23 +19,29 @@ import { Circle as CircleStyle, Fill, Stroke, Style, Text } from "ol/style.js";
 import { fromLonLat } from "ol/proj.js";
 import { boundingExtent } from "ol/extent.js";
 import type { CensusRecord, CensusZone, Civic, Complex, Operator, Street } from "@/domain/census";
+import type { AddressAccess } from "@/domain/territory";
 import { CENSUS_OPERATIONAL_STATUS_VISUALS, deriveCensusOperationalStatus, operationalStatusLabel, type CensusOperationalSettings } from "@/domain/census-operational-status";
-import { geoCensusHref, markerColor, projectGeoCensus, type CivicMapFeature, type GeoCensusFilters } from "@/domain/geocensus";
+import { geoCensusHref, MAP_STATUS_PRECEDENCE, markerColor, projectGeoCensus, type CivicMapFeature, type GeoCensusFilters } from "@/domain/geocensus";
 import { italianRevenueCadastralProvider, osmBasemapProvider } from "@/services/map-providers";
 import { ensureEtrs89Projection, ETRS89_CODE } from "@/services/map-projections";
+import { anncsuToWebMercator } from "@/services/anncsu-projection";
 import { resolveCadastralTerritory, type CadastralFeatureInfo } from "@/services/cadastral-feature";
 import { CadastralServicesPanel } from "@/features/cadastral/cadastral-services-panel";
 
-type Props = { records: CensusRecord[]; civics: Civic[]; zones: CensusZone[]; streets: Street[]; complexes: Complex[]; operators: Operator[]; settings: CensusOperationalSettings; today: string; initialFilters: GeoCensusFilters; paidAuthorized:boolean };
+type Props = { records: CensusRecord[]; civics: Civic[]; accesses?: AddressAccess[]; zones: CensusZone[]; streets: Street[]; complexes: Complex[]; operators: Operator[]; settings: CensusOperationalSettings; today: string; initialFilters: GeoCensusFilters; paidAuthorized:boolean };
+function mapCoordinate({ longitude, latitude, coordinateCrs }: CivicMapFeature) {
+  return coordinateCrs === "EPSG:6706" ? anncsuToWebMercator(longitude, latitude) : fromLonLat([longitude, latitude]);
+}
+
 type GeocodingResponse = { results?: Array<{ label: string; longitude: number; latitude: number }>; error?: string };
 
-export function GeoCensusMap({ records, civics, zones, streets, complexes, operators, settings, today, initialFilters, paidAuthorized }: Props) {
+export function GeoCensusMap({ records, civics, accesses, zones, streets, complexes, operators, settings, today, initialFilters, paidAuthorized }: Props) {
   const targetRef = useRef<HTMLDivElement>(null); const mapRef = useRef<Map | null>(null); const sourceRef = useRef(new VectorSource()); const cadastralSourceRef=useRef<ImageWMS|null>(null);
   const [filters, setFilters] = useState(initialFilters); const [filtersOpen, setFiltersOpen] = useState(true); const [cadastralVisible, setCadastralVisible] = useState(true);
   const [selected, setSelected] = useState<CivicMapFeature[]>([]); const [cadastralInfo, setCadastralInfo] = useState<CadastralFeatureInfo | "loading" | "empty" | "error" | null>(null); const [cadastralState, setCadastralState] = useState<"loading" | "ready" | "error">("loading");
   const [search, setSearch] = useState(initialFilters.query ?? ""); const [searchMessage, setSearchMessage] = useState("");
   const [contextState, setContextState] = useState<"idle" | "locating" | "centered" | "error">("idle");
-  const projection = useMemo(() => projectGeoCensus({ records, civics, streets, complexes, filters, settings, today }), [records, civics, streets, complexes, filters, settings, today]);
+  const projection = useMemo(() => projectGeoCensus({ records, civics, accesses, zones, streets, complexes, filters, settings, today }), [records, civics, accesses, zones, streets, complexes, filters, settings, today]);
 
   useEffect(() => {
     if (!targetRef.current || mapRef.current) return;
@@ -46,9 +52,10 @@ export function GeoCensusMap({ records, civics, zones, streets, complexes, opera
     const cluster = new Cluster({ distance: 48, minDistance: 18, source: sourceRef.current });
     const vector = new VectorLayer({ source: cluster, style: (feature) => {
       const children = feature.get("features") as Feature<Point>[]; const count = children.reduce((total, child) => total + (child.get("payload") as CivicMapFeature).records.length, 0);
-      const payloads = children.map((child) => child.get("payload") as CivicMapFeature); const status = payloads.sort((a, b) => ["RICONTATTO_SCADUTO", "NOTIZIA_NON_AGGIORNATA", "MAI_CONTATTATO", "ORDINARIO"].indexOf(a.status) - ["RICONTATTO_SCADUTO", "NOTIZIA_NON_AGGIORNATA", "MAI_CONTATTATO", "ORDINARIO"].indexOf(b.status))[0]?.status ?? "ORDINARIO";
+      const payloads = children.map((child) => child.get("payload") as CivicMapFeature);
+      const status = MAP_STATUS_PRECEDENCE.find(value => payloads.some(payload => payload.records.length && payload.status === value));
       const hasComplex = payloads.some((payload) => payload.complexNames.length > 0);const onlyAutomatic=payloads.every(payload=>payload.locationStatus==="AUTO_GEOLOCATED");
-      return new Style({ image: new CircleStyle({ radius: Math.min(24, 10 + Math.sqrt(count) * 3), fill: new Fill({ color: markerColor(status) }), stroke: new Stroke({ color: hasComplex ? "#6f46a5" : onlyAutomatic ? "#f2a93b" : "white", width: hasComplex ? 4 : onlyAutomatic ? 3 : 2, lineDash: onlyAutomatic&&!hasComplex?[4,3]:undefined }) }), text: new Text({ text: String(count), fill: new Fill({ color: "white" }), font: "700 12px sans-serif" }) });
+      return new Style({ image: new CircleStyle({ radius: Math.min(24, 10 + Math.sqrt(count) * 3), fill: new Fill({ color: status ? markerColor(status) : "#64748b" }), stroke: new Stroke({ color: hasComplex ? "#6f46a5" : onlyAutomatic ? "#f2a93b" : "white", width: hasComplex ? 4 : onlyAutomatic ? 3 : 2, lineDash: onlyAutomatic&&!hasComplex?[4,3]:undefined }) }), text: new Text({ text: count ? String(count) : "", fill: new Fill({ color: "white" }), font: "700 12px sans-serif" }) });
     } });
     const map = new Map({ target: targetRef.current, layers: [new TileLayer({ source: new OSM({ url: osmBasemapProvider.tileUrl, attributions: osmBasemapProvider.attribution }) }), new ImageLayer({ source: cadastral, opacity: 0.92, visible: true }), vector], view: new View({ center: fromLonLat([12.5, 42]), zoom: 6, minZoom: 5, maxZoom: 20 }) });
     map.on("singleclick", async (event) => {
@@ -60,14 +67,16 @@ export function GeoCensusMap({ records, civics, zones, streets, complexes, opera
       }
       const url = parcelInfo.getFeatureInfoUrl(event.coordinate, map.getView().getResolution()!, "EPSG:3857", { INFO_FORMAT: "text/html" });
       if (!url) return; if(!hit)setSelected([]); setCadastralInfo("loading");
-      try { const response = await fetch(url); const body = await response.json() as { feature: CadastralFeatureInfo | null }; setCadastralInfo(response.ok && body.feature ? body.feature : "empty"); }
+      try { const response = await fetch(url); const body = await response.json() as { feature: CadastralFeatureInfo | null }; setCadastralInfo(response.ok ? body.feature ?? "empty" : "error"); }
       catch { setCadastralInfo("error"); }
     });
     mapRef.current = map; return () => { map.setTarget(undefined); mapRef.current = null;cadastralSourceRef.current=null; };
   }, []);
 
   useEffect(() => {
-    const features = projection.features.map((payload) => { const feature = new Feature({ geometry: new Point(fromLonLat([payload.longitude, payload.latitude])) }); feature.set("payload", payload); return feature; });
+    const features = projection.features.map((payload) => {
+      return new Feature({ geometry: new Point(mapCoordinate(payload)), payload });
+    });
     sourceRef.current.clear(); sourceRef.current.addFeatures(features);
     if (features.length && mapRef.current) mapRef.current.getView().fit(boundingExtent(features.map((feature) => (feature.getGeometry() as Point).getCoordinates())), { padding: [80, 80, 80, 80], maxZoom: 16, duration: 200 });
   }, [projection]);
@@ -76,7 +85,7 @@ export function GeoCensusMap({ records, civics, zones, streets, complexes, opera
   useEffect(() => { window.history.replaceState(null, "", geoCensusHref(filters)); }, [filters]);
 
   useEffect(() => {
-    if (projection.features.length > 0) { return; }
+    if (projection.features.length > 0 || (accesses && !filters.zoneId && !filters.streetId && !projection.firstMissingAddress)) return;
     const zone = zones.find((item) => item.id === filters.zoneId) ?? zones.find((item) => item.id === records[0]?.zoneId) ?? zones[0]; if (!zone) return;
     const street = streets.find((item) => item.id === filters.streetId);
     const query = `${projection.firstMissingAddress ?? street?.name ?? zone.name}, ${zone.municipality}, Italia`;
@@ -90,7 +99,7 @@ export function GeoCensusMap({ records, civics, zones, streets, complexes, opera
       } catch (error) { if ((error as Error).name !== "AbortError") setContextState("error"); }
     })();
     return () => controller.abort();
-  }, [filters.streetId, filters.zoneId, projection.features.length, projection.firstMissingAddress, records, streets, zones]);
+  }, [accesses, filters.streetId, filters.zoneId, projection.features.length, projection.firstMissingAddress, records, streets, zones]);
 
   const update = (key: keyof GeoCensusFilters, value: string | boolean) => {
     setSelected([]); setContextState("idle");
@@ -99,7 +108,11 @@ export function GeoCensusMap({ records, civics, zones, streets, complexes, opera
   async function runSearch(event: React.FormEvent) {
     event.preventDefault(); const needle = search.trim().toLocaleLowerCase("it"); if (!needle) return;
     const internal = projection.features.find((feature) => feature.address.toLocaleLowerCase("it").includes(needle));
-    if (internal && mapRef.current) { mapRef.current.getView().animate({ center: fromLonLat([internal.longitude, internal.latitude]), zoom: 18, duration: 250 }); setSearchMessage("Civico trovato nei dati Censimento."); return; }
+    if (internal && mapRef.current) {
+      mapRef.current.getView().animate({ center: mapCoordinate(internal), zoom: 18, duration: 250 });
+      setSearchMessage("Civico trovato nei dati Censimento.");
+      return;
+    }
     setSearchMessage("Ricerca esterna in corso…");
     try { const response = await fetch(`/api/geocoding/search?q=${encodeURIComponent(search)}`); const body = await response.json() as GeocodingResponse; const first = body.results?.[0]; if (!response.ok || !first) throw new Error(); mapRef.current?.getView().animate({ center: fromLonLat([first.longitude, first.latitude]), zoom: 17, duration: 300 }); setSearchMessage(first.label); }
     catch { setSearchMessage("Località non trovata o provider non disponibile."); }
@@ -119,11 +132,11 @@ export function GeoCensusMap({ records, civics, zones, streets, complexes, opera
       <button className="text-button" onClick={() => { setSelected([]); setContextState("idle"); setFilters({}); }}>Reimposta filtri</button>
     </>}</aside>
     <section className="map-workspace">
-      <div className="map-toolbar"><strong>{projection.visibleRecordCount} contatti · {projection.verifiedCivicCount} civici verificati</strong><span>{projection.autoGeolocatedCivicCount} da verificare · {projection.notGeolocatedCivicCount} non localizzati</span><label><input type="checkbox" checked={cadastralVisible} onChange={(event) => setCadastralVisible(event.target.checked)}/> Cartografia catastale</label><small className={`service-state ${cadastralState}`}>{cadastralState === "ready" ? "Cartografia catastale disponibile" : cadastralState === "error" ? "Cartografia non caricata" : "Caricamento cartografia catastale"}</small>{cadastralState==="error"&&<button type="button" className="text-button" onClick={()=>{setCadastralState("loading");cadastralSourceRef.current?.refresh()}}>Riprova</button>}</div>
+      <div className="map-toolbar"><strong>{projection.visibleRecordCount} contatti · {projection.verifiedCivicCount} civici verificati</strong>{accesses && <span>{projection.anncsuCivicCount} civici con posizione ANNCSU</span>}<span>{projection.autoGeolocatedCivicCount} da verificare · {projection.notGeolocatedCivicCount} non localizzati</span><label><input type="checkbox" checked={cadastralVisible} onChange={(event) => setCadastralVisible(event.target.checked)}/> Cartografia catastale</label><small className={`service-state ${cadastralState}`}>{cadastralState === "ready" ? "Cartografia catastale disponibile" : cadastralState === "error" ? "Cartografia non caricata" : "Caricamento cartografia catastale"}</small>{cadastralState==="error"&&<button type="button" className="text-button" onClick={()=>{setCadastralState("loading");cadastralSourceRef.current?.refresh()}}>Riprova</button>}</div>
       <div ref={targetRef} className="geocensus-map" aria-label="Mappa GeoCensimento"/>
       {projection.visibleRecordCount > 0 && projection.features.length === 0 && <div className="map-empty-notice"><strong>{filters.zoneId ? "Filtro applicato" : "Risultati caricati"}: i civici non hanno ancora coordinate persistenti.</strong><span>{contextState === "locating" ? "Centro la vista sul primo indirizzo…" : contextState === "centered" ? "Vista centrata sull’indirizzo. I fabbricati catastali ufficiali sono evidenziati in arancione; il civico resta da verificare e salvare." : contextState === "error" ? "Non è stato possibile centrare automaticamente il contesto." : "I record restano conteggiati e non vengono nascosti."}</span></div>}
-      <div className="map-legend"><strong>Legenda</strong>{Object.entries(CENSUS_OPERATIONAL_STATUS_VISUALS).map(([status, visual]) => <span key={status}><i style={{ background: visual.markerColor }}/>{visual.label}</span>)}<span><i className="automatic-ring"/> Posizione da verificare</span><span><i className="complex-ring"/> Complesso</span></div>{selectedPhoto&&<img className="map-contact-photo" src={selectedPhoto} alt="Foto del contatto censito"/>}
-      {(selected.length > 0 || cadastralInfo) && <aside className="map-detail">{selected.map(feature=><article className="building-detail-card" key={feature.civicId}><header><span>Edificio / civico</span><strong>{feature.address}</strong><small>{feature.records.length} unità censite nel marker</small></header><div className="building-unit-list">{feature.records.map(record=>{const status=deriveCensusOperationalStatus({contactType:record.contactType,interviews:record.interviews,staleNewsDays:settings.staleNewsDays,today});return <div key={record.id}><strong>{record.unitIdentifier?`Interno ${record.unitIdentifier}`:record.subaltern?`Sub. ${record.subaltern}`:"Unità censita"} · {record.lastName} {record.firstName}</strong><small>{record.floorLabel??"Piano non indicato"} · {operationalStatusLabel(status)}</small><Link href={`/censimento/contatti/${record.id}`}>Apri contatto</Link></div>})}</div></article>)}{cadastralInfo && <article className="cadastral-detail-card"><header><span>Catasto ufficiale</span><strong>Dati catastali dell’edificio</strong></header>{typeof cadastralInfo === "object" ? <><dl><div className="territory-field"><dt>Provincia</dt><dd>{cadastralZone?.province ? `${cadastralZone.province}${cadastralZone.provinceCode?` (${cadastralZone.provinceCode})`:""}` : "Non determinabile"}</dd></div><div className="territory-field"><dt>Comune</dt><dd>{cadastralZone?.municipality??cadastralInfo.municipalityName??"Non determinabile"}</dd></div><div><dt>Codice catastale</dt><dd>{cadastralInfo.municipalityCode}</dd></div><div><dt>Sezione</dt><dd>{cadastralInfo.section ?? "Non restituita"}</dd></div><div><dt>Foglio</dt><dd>{cadastralInfo.sheet}</dd></div><div><dt>Particella</dt><dd>{cadastralInfo.parcel}</dd></div><div><dt>Tipologia immobile</dt><dd>{cadastralInfo.featureType ?? "Non restituita"}</dd></div></dl>{cadastralZone?.provinceCode&&<CadastralServicesPanel compact authorized={paidAuthorized} censusedRecords={selected.flatMap(feature=>feature.records)} context={{provinceCode:cadastralZone.provinceCode,municipality:cadastralZone.municipality,municipalityCode:cadastralInfo.municipalityCode,section:cadastralInfo.section,sheet:cadastralInfo.sheet,parcel:cadastralInfo.parcel}}/>}</> : <p>{cadastralInfo === "loading" ? "Interrogazione particella…" : cadastralInfo === "empty" ? "Nessuna particella disponibile in questo punto." : "Servizio catastale temporaneamente non disponibile."}</p>}<footer>Il click usa solo la cartografia gratuita. I servizi a consumo partono esclusivamente dopo conferma.</footer></article>}</aside>}
+      <div className="map-legend"><strong>Legenda</strong>{accesses && <span><i style={{ background: "#64748b" }}/> Civico senza contatti nei risultati</span>}{Object.entries(CENSUS_OPERATIONAL_STATUS_VISUALS).map(([status, visual]) => <span key={status}><i style={{ background: visual.markerColor }}/>{visual.label}</span>)}<span><i className="automatic-ring"/> Posizione da verificare</span><span><i className="complex-ring"/> Complesso</span></div>{selectedPhoto&&<img className="map-contact-photo" src={selectedPhoto} alt="Foto del contatto censito"/>}
+      {(selected.length > 0 || cadastralInfo) && <aside className="map-detail">{selected.map(feature=><article className="building-detail-card" key={feature.civicId}><header><span>Edificio / civico</span><strong>{feature.address}</strong><small>{feature.records.length} contatti nei risultati</small></header><div className="building-unit-list">{feature.records.map(record=>{const status=deriveCensusOperationalStatus({contactType:record.contactType,interviews:record.interviews,staleNewsDays:settings.staleNewsDays,today});return <div key={record.id}><strong>{record.unitIdentifier?`Interno ${record.unitIdentifier}`:record.subaltern?`Sub. ${record.subaltern}`:"Unità censita"} · {record.lastName} {record.firstName}</strong><small>{record.floorLabel??"Piano non indicato"} · {operationalStatusLabel(status)}</small><Link href={`/censimento/contatti/${record.id}`}>Apri contatto</Link></div>})}</div></article>)}{cadastralInfo && <article className="cadastral-detail-card"><header><span>Catasto ufficiale</span><strong>Dati catastali dell’edificio</strong></header>{typeof cadastralInfo === "object" ? <><dl><div className="territory-field"><dt>Provincia</dt><dd>{cadastralZone?.province ? `${cadastralZone.province}${cadastralZone.provinceCode?` (${cadastralZone.provinceCode})`:""}` : "Non determinabile"}</dd></div><div className="territory-field"><dt>Comune</dt><dd>{cadastralZone?.municipality??cadastralInfo.municipalityName??"Non determinabile"}</dd></div><div><dt>Codice catastale</dt><dd>{cadastralInfo.municipalityCode}</dd></div><div><dt>Sezione</dt><dd>{cadastralInfo.section ?? "Non restituita"}</dd></div><div><dt>Foglio</dt><dd>{cadastralInfo.sheet}</dd></div><div><dt>Particella</dt><dd>{cadastralInfo.parcel}</dd></div><div><dt>Tipologia immobile</dt><dd>{cadastralInfo.featureType ?? "Non restituita"}</dd></div></dl>{cadastralZone?.provinceCode&&<CadastralServicesPanel compact authorized={paidAuthorized} censusedRecords={selected.flatMap(feature=>feature.records)} context={{provinceCode:cadastralZone.provinceCode,municipality:cadastralZone.municipality,municipalityCode:cadastralInfo.municipalityCode,section:cadastralInfo.section,sheet:cadastralInfo.sheet,parcel:cadastralInfo.parcel}}/>}</> : <p>{cadastralInfo === "loading" ? "Interrogazione particella…" : cadastralInfo === "empty" ? "Nessuna particella disponibile in questo punto." : "Servizio catastale temporaneamente non disponibile."}</p>}<footer>Il click usa solo la cartografia gratuita. I servizi a consumo partono esclusivamente dopo conferma.</footer></article>}</aside>}
     </section>
   </div>;
 }

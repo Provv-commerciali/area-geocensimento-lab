@@ -39,4 +39,24 @@ describe("GeoCensimento domain projection", () => {
     const query = Object.fromEntries(new URL(`https://lab.test${href}`).searchParams);
     expect(parseGeoCensusFilters(query)).toMatchObject({ zoneId: zones[0].id, streetId: streets[0].id, operatorId: operators[0].id, operationalStatus: "actionRequired", onlyComplexes: true });
   });
+
+  it("keeps all assigned ANNCSU accesses in the territory when contact filters exclude their overlays", () => {
+    const zone = zones.find(item => item.id === records[0].zoneId)!;
+    const base = { streetId: records[0].streetId, streetName: records[0].streetName, sourceKind: "OFFICIAL_ANNCSU" as const };
+    const result = projectGeoCensus({
+      records: [records[0]], civics, streets, complexes, zones, settings, today,
+      filters: { zoneId: zone.id, operatorId: "no-matching-operator" },
+      accesses: [
+        { ...base, id: records[0].civicId, civic: "8", longitude: 10.321, latitude: 43.997, locationCrs: "EPSG:6706", locationSource: "ANNCSU" },
+        { ...base, id: "without-contact", progressivoSnc: "12", longitude: 10.322, latitude: 43.998, locationCrs: "EPSG:4326", locationSource: "OPERATOR" },
+        { ...base, id: "missing-position" },
+        { ...base, id: "other-street", streetId: "not-in-zone", longitude: 10.323, latitude: 43.999, locationCrs: "EPSG:6706" },
+      ],
+    });
+    expect(result).toMatchObject({ visibleRecordCount: 0, anncsuCivicCount: 1, verifiedCivicCount: 1, notGeolocatedCivicCount: 1 });
+    expect(result.features).toMatchObject([
+      { civicId: records[0].civicId, coordinateCrs: "EPSG:6706", locationStatus: "ANNCSU", records: [] },
+      { civicId: "without-contact", address: `${base.streetName}, SNC 12`, coordinateCrs: "EPSG:4326", locationStatus: "VERIFIED", records: [] },
+    ]);
+  });
 });
