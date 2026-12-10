@@ -31,3 +31,53 @@ test("GeoCensimento loads OpenLayers at full width below horizontal filters", as
 test("cadastral click renders a structured territory-safe detail card",async({page})=>{await page.route("https://tile.openstreetmap.org/**",route=>route.abort());await page.route("**/api/map/cadastral**",route=>{const request=new URL(route.request().url()).searchParams.get("REQUEST")?.toLowerCase();if(request==="getfeatureinfo")return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({feature:{municipalityCode:"A944",sheet:"12",parcel:"88",featureType:"PARTICELLA"}})});return route.abort()});await page.goto("/geocensimento");const map=page.getByLabel("Mappa GeoCensimento");await map.locator(".ol-viewport canvas").first().waitFor({state:"attached"});await map.click({position:{x:120,y:100}});const card=page.locator(".cadastral-detail-card");await expect(card).toBeVisible();await expect(card).toContainText("Catasto ufficiale");await expect(card).toContainText("Bologna");await expect(card).toContainText("A944");await expect(card).toContainText("PARTICELLA")});
 test("street context opens GeoCensimento with stable URL filters", async ({ page }) => { await isolateExternalMapServices(page); await page.goto("/censimento/zone/zone-1/vie/st-1"); await page.getByRole("link",{name:"Apri in GeoCensimento"}).first().click(); await expect(page).toHaveURL(/geocensimento\?zone=zone-1&street=st-1/); await expect(page.getByLabel("Zona mappa")).toHaveValue("zone-1"); await expect(page.getByLabel("Via mappa")).toHaveValue("st-1") });
 test("changing zone clears the dependent street filter", async ({ page }) => { await isolateExternalMapServices(page); await page.goto("/geocensimento?zone=zone-1&street=st-1"); await page.getByLabel("Zona mappa").selectOption("zone-2"); await expect(page.getByLabel("Via mappa")).toHaveValue(""); await expect(page).toHaveURL(/zone=zone-2/); await expect(page).not.toHaveURL(/street=/) });
+
+test("Vista satellitare switches the background and keeps the cadastral lookup available in Piano di Mommio", async ({ page }) => {
+  await page.route("https://tile.openstreetmap.org/**", route => route.abort());
+  await page.route("**/api/geocoding/search**", route => route.fulfill({
+    json: { results: [{ longitude: 10.2729223, latitude: 43.9099429, label: "Piano di Mommio, Massarosa" }] },
+  }));
+  await page.route("**/api/map/cadastral**", route =>
+    new URL(route.request().url()).searchParams.get("REQUEST") === "GetFeatureInfo"
+      ? route.fulfill({ json: { feature: { municipalityCode: "F035", sheet: "1", parcel: "572" } } })
+      : route.abort());
+  const orthophotoRequests: URL[] = [];
+  await page.route("https://www502.regione.toscana.it/ows_ofc/**", route => {
+    orthophotoRequests.push(new URL(route.request().url()));
+    return route.fulfill({
+      contentType: "image/png",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+V0AAAAASUVORK5CYII=", "base64"),
+    });
+  });
+
+  await page.goto("/geocensimento");
+  await page.getByPlaceholder("es. Via Rizzoli 8, Bologna").fill("Piano di Mommio");
+  await page.getByRole("button", { name: "Cerca", exact: true }).click();
+  await expect(page.getByText("Piano di Mommio, Massarosa")).toBeVisible();
+  const toggle = page.getByRole("button", { name: "Vista satellitare", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(orthophotoRequests).toHaveLength(0);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => orthophotoRequests.some(url =>
+    url.searchParams.get("LAYERS") === "rt_ofc.5k23.32bit" && url.searchParams.get("CRS") === "EPSG:3857",
+  )).toBe(true);
+  const opacity = page.getByRole("slider", { name: "Opacità catasto" });
+  await expect(opacity).toHaveValue("55");
+  await opacity.press("ArrowRight");
+  await expect(opacity).toHaveValue("60");
+  const cadastralToggle = page.getByRole("checkbox", { name: "Cartografia catastale" });
+  await expect(cadastralToggle).toBeChecked();
+  await cadastralToggle.uncheck();
+  await expect(opacity).toHaveCount(0);
+  await cadastralToggle.check();
+  await expect(opacity).toHaveValue("60");
+
+  await page.getByLabel("Mappa GeoCensimento").click({ position: { x: 260, y: 170 } });
+  await expect(page.locator(".cadastral-detail-card").getByText("572", { exact: true })).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(opacity).toHaveCount(0);
+});

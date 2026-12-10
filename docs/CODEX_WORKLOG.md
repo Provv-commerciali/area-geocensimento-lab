@@ -370,3 +370,9 @@ Playwright autenticato su build production locale: percorso Case Geska desktop/m
 Il commit `20b80ab` aveva sostituito il rendering OpenLayers in modalità Supabase con il pannello provvisorio della fondazione territoriale. Il cambio impediva l'avvio di GetMap e GetFeatureInfo. La pagina usa di nuovo OpenLayers e le due operazioni catastali esistenti. La base territoriale usa la RPC paginata delle Zone, deduplica gli AddressAccess condivisi tra Zone e trasforma la posizione effettiva in base al CRS dichiarato. I filtri dei Contatti agiscono sulla relativa sovrapposizione. Il ripristino riusa lo schema e il provider esistenti.
 
 Il WMS AdE risponde tramite il proxy locale con PNG HTTP 200 e 28.296 pixel arancioni nel campione a Piano di Mommio. GetFeatureInfo ha restituito codice F035, foglio 1, particella 572. Lint, typecheck, build, 238 test Vitest e 22 smoke Playwright demo passano. Il percorso browser con dati reali resta da verificare perché Supabase Auth LAB rifiuta le credenziali locali con `invalid_credentials`. Un test isolato verifica il rendering server in modalità Supabase con AddressAccess e zero Contatti.
+
+## 2026-12-10 — Ortofoto GEOscopio a Piano di Mommio
+
+Il pulsante “Vista satellitare” accanto allo zoom attiva lo sfondo GEOscopio 2023 in scala di dettaglio. Il cursore regola la sovrapposizione catastale e mantiene la scelta quando si torna alla vista stradale e si riattiva l’ortofoto. Il WMS regionale è pubblico e caricato direttamente con CORS. Il pulsante Catasto e GetFeatureInfo usano il percorso esistente.
+
+Verifica Chromium sulla demo locale a Piano di Mommio con immagini GEOscopio reali, overlay e interrogazione AdE serviti dal proxy LAB pubblicato. Verificati ortofoto e fabbricati nello stesso viewport, foglio 1 particella 786 e pulsante entro la mappa a 390 px. Lo smoke Playwright con fixture copre l’attivazione esplicita, il controllo dell’opacità e la scheda particella.

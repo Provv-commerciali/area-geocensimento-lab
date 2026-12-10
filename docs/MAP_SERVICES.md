@@ -9,6 +9,12 @@ Verification date: 2026-09-11. These facts come from live official capabilities 
 - Attribution rendered by OpenLayers: `© OpenStreetMap contributors`.
 - Limit: the public tile service is suitable only for modest LAB review. It is not the selected production capacity plan.
 
+## Regione Toscana GEOscopio orthophoto LAB background
+
+- Dataset: 2023 natural-colour orthophoto, 20 cm ground resolution, Tuscany coverage, with Regione Toscana and CC BY 4.0 attribution.
+- Public WMS layer: `rt_ofc.5k23.32bit` from [GEOscopio OFC_RT](https://www502.regione.toscana.it/geoscopio/servizi/wms/OFC_RT.htm).
+- A live GetMap returned HTTP 200, PNG and `Access-Control-Allow-Origin: *` in EPSG:3857 on 2026-12-10. The optional source sends requests at detail scale only. Piano di Mommio is the LAB reference area.
+
 ## Agenzia delle Entrate cadastral WMS
 
 - Official endpoint: `https://wms.cartografia.agenziaentrate.gov.it/inspire/wms/ows01.php`.

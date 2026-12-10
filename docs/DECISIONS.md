@@ -1,5 +1,7 @@
 # Decisions
 
+- **DEC-065** — The approved Piano di Mommio **LAB EXPERIMENT** adds an opt-in orthophoto background to the GeoCensimento map using the 2023 Regione Toscana GEOscopio WMS. OpenLayers loads one attributed image at detail scale directly in EPSG:3857 over the street basemap. The cadastral image and parcel query remain separate layers, with an opacity control for cadastral footprints over the orthophoto.
+
 - **DEC-064** — The route-level `loading.tsx` panels introduced by DEC-062 are withdrawn after operator feedback: replacing the current page with an almost empty loading card is disruptive. On client navigation, keep the existing page visible until the destination is ready. This UX correction does not alter the data-layer optimizations or imply a measured performance gain.
 
 - **DEC-063** — Complex belongs to one CensusZone and may link to several AddressAccesses, including Accesses on different Streets assigned to that Zone. Exactly one linked Access is the persistent primary address (`complex_address_accesses.is_primary`), and an Access belongs to at most one Complex in the current operational domain. Creation/update are atomic authenticated commands; Zone–Street detach and Access unlink cannot invalidate an in-use Complex. AddressAccess, Complex and CensusRecord remain distinct entities.
