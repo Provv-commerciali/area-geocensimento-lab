@@ -382,3 +382,9 @@ Verifica Chromium sulla demo locale a Piano di Mommio con immagini GEOscopio rea
 Il riferimento Tecnocasa mostra una mappa inclinata con volumi OpenMapTiles/OpenStreetMap. Il LAB aggiunge un pulsante Vista 3D e carica MapLibre GL JS su richiesta. OpenFreeMap fornisce i volumi indicativi. Le immagini GEOscopio e AdE sono opzionali e il catasto rimane interrogabile sulla superficie. Il passaggio conserva il punto di osservazione se è dentro l’area pilota e il ritorno ripristina la navigazione OpenLayers. MapLibre 5.24.1 conserva il worker integrato, dopo aver riprodotto il mancato caricamento del worker separato di MapLibre 6 con Turbopack.
 
 Sulla demo locale in Chromium, con servizi reali, il primo fotogramma del 3D è comparso dopo circa 1,05 s in una prova. Le due viste hanno entrambe restituito F035, foglio 1, particella 572 per lo stesso punto. Verificata anche la sovrapposizione di ortofoto e fabbricati, e la posizione del pulsante su viewport da 390 px. Nessun confronto prestazionale con Tecnocasa. Modifica locale da pubblicare.
+
+## 2026-12-11 — Nitidezza della Vista 3D
+
+L'immagine unica del pilota si sgranava quando veniva ingrandita. Il 3D usa tessere GEOscopio proporzionate allo zoom e aggiorna l'immagine AdE sull'area inquadrata al termine dello spostamento. L'inclinazione predefinita è più moderata e i volumi degli edifici si attivano a scelta nella vista satellitare.
+
+Verifica Chromium con cartografia reale a Piano di Mommio. Due livelli di zoom hanno ridotto il lato della tessera GEOscopio da circa 611 a 153 metri in EPSG:3857 mantenendo 512 pixel. Verificati dettaglio dei tetti, sagome AdE e controllo dei volumi. Build, lint, typecheck e smoke Playwright 2D/3D superati.

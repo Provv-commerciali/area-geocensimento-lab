@@ -4,6 +4,8 @@ test.use({ launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-s
 
 test("the 3D pilot loads on demand and queries the same cadastral point", async ({ page }) => {
   const parcelQueries: URL[] = [];
+  const satelliteSpans: number[] = [];
+  const cadastralSpans: number[] = [];
   let latestMapCenter: number[] = [];
   let vectorRequests = 0;
   const centerFromBbox = (url: URL) => {
@@ -12,6 +14,15 @@ test("the 3D pilot loads on demand and queries the same cadastral point", async 
   };
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.route("https://tile.openstreetmap.org/**", route => route.abort());
+  const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+V0AAAAASUVORK5CYII=", "base64");
+  await page.route("https://www502.regione.toscana.it/ows_ofc/**", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("WIDTH") === "512" && url.searchParams.get("CRS") === "EPSG:3857") {
+      const [west, , east] = url.searchParams.get("BBOX")!.split(",").map(Number);
+      satelliteSpans.push(east - west);
+    }
+    return route.fulfill({ contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" }, body: image });
+  });
   await page.route("**/api/geocoding/search**", route => route.fulfill({
     json: { results: [{ longitude: 10.2729223, latitude: 43.9099429, label: "Piano di Mommio, Massarosa" }] },
   }));
@@ -35,9 +46,13 @@ test("the 3D pilot loads on demand and queries the same cadastral point", async 
       return route.fulfill({ json: { feature: { municipalityCode: "F035", sheet: "1", parcel: "786" } } });
     }
     latestMapCenter = centerFromBbox(url);
+    if (url.searchParams.get("WIDTH") === "1800") {
+      const [, west, , east] = url.searchParams.get("BBOX")!.split(",").map(Number);
+      cadastralSpans.push(east - west);
+    }
     return route.fulfill({
       contentType: "image/png",
-      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+V0AAAAASUVORK5CYII=", "base64"),
+      body: image,
     });
   });
 
@@ -71,6 +86,20 @@ test("the 3D pilot loads on demand and queries the same cadastral point", async 
   expect(centers[0][1]).toBeCloseTo(43.9099429, 4);
   expect(centers[1][0]).toBeCloseTo(centers[0][0], 4);
   expect(centers[1][1]).toBeCloseTo(centers[0][1], 4);
+
+  await page.getByRole("button", { name: "Vista satellitare", exact: true }).click();
+  const volumes = page.getByRole("button", { name: "Volumi edifici", exact: true });
+  await expect(volumes).toHaveAttribute("aria-pressed", "false");
+  await volumes.click();
+  await expect(volumes).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => satelliteSpans.length).toBeGreaterThan(0);
+  await expect.poll(() => cadastralSpans.length).toBeGreaterThan(0);
+  const initialSatelliteSpan = Math.min(...satelliteSpans);
+  const initialCadastralSpan = Math.min(...cadastralSpans);
+  const zoomIn = map3D.locator(".maplibregl-ctrl-zoom-in");
+  await zoomIn.click();
+  await expect.poll(() => Math.min(...satelliteSpans)).toBeLessThan(initialSatelliteSpan * 0.6);
+  await expect.poll(() => Math.min(...cadastralSpans)).toBeLessThan(initialCadastralSpan * 0.75);
 
   await toggle.click();
   await expect(map3D).toHaveCount(0);

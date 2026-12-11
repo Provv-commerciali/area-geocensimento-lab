@@ -17,7 +17,7 @@ Verification date: 2026-09-11. These facts come from live official capabilities 
 
 ## OpenFreeMap buildings for the bounded 3D pilot
 
-The public [OpenFreeMap](https://openfreemap.org/) `planet` TileJSON provides OpenStreetMap/OpenMapTiles data. The `building` source layer includes `render_height`, `render_min_height` and `hide_3d`. These inputs support illustrative volumes, with attribution on the map. The scene uses one EPSG:4258 raster at 1800 × 1750 for each enabled WMS layer. A GetMap probe confirmed that the smaller pilot extent is needed for AdE to return footprints at this resolution.
+The public [OpenFreeMap](https://openfreemap.org/) `planet` TileJSON provides OpenStreetMap/OpenMapTiles data. The `building` source layer includes `render_height`, `render_min_height` and `hide_3d`. These inputs support illustrative volumes, with attribution on the map. GEOscopio serves 512 px JPEG tiles in EPSG:3857 at the current zoom. The AdE overlay uses one EPSG:4258 raster at 1800 × 1750 with a viewport-relative extent capped to the pilot. AdE GetMap probes confirmed that the pilot limit preserves the minimum useful display scale for footprints.
 
 ## Agenzia delle Entrate cadastral WMS
 

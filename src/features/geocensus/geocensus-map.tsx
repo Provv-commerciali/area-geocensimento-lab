@@ -47,6 +47,7 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
   const [sceneCamera, setSceneCamera] = useState<SceneCamera | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [sceneError, setSceneError] = useState(false);
+  const [satelliteVolumes, setSatelliteVolumes] = useState(false);
   const [filters, setFilters] = useState(initialFilters); const [filtersOpen, setFiltersOpen] = useState(true); const [cadastralVisible, setCadastralVisible] = useState(true);
   const [orthophotoVisible, setOrthophotoVisible] = useState(false);
   const [orthophotoAtScale, setOrthophotoAtScale] = useState(false);
@@ -195,7 +196,7 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
     const inside = lon >= west && lon <= east && lat >= south && lat <= north;
     const camera: SceneCamera = {
       center: inside ? [lon, lat] : pianoDiMommioScene.center,
-      zoom: inside ? Math.min(19, Math.max(15.5, (view.getZoom() ?? 17) - 1)) : 16.4,
+      zoom: inside ? Math.min(18.5, Math.max(15.5, (view.getZoom() ?? 17) - 1)) : 16.4,
     };
     latestSceneCamera.current = camera;
     setSceneError(false);
@@ -246,7 +247,7 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
       <div className={`map-canvas ${sceneReady ? "show-geocensus-scene" : ""}`}>
         <div ref={targetRef} className="geocensus-map" aria-label="Mappa GeoCensimento"/>
         {sceneCamera && Scene && <Scene
-          camera={sceneCamera} markers={sceneMarkers} satellite={orthophotoVisible} cadastre={cadastralVisible}
+          camera={sceneCamera} markers={sceneMarkers} satellite={orthophotoVisible} volumes={!orthophotoVisible || satelliteVolumes} cadastre={cadastralVisible}
           opacity={orthophotoVisible ? cadastralOpacity / 100 : 0.92}
           onMove={camera => { latestSceneCamera.current = camera; }}
           onReady={() => setSceneReady(true)}
@@ -275,7 +276,8 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
           </div>
           {sceneCamera && !sceneReady && <small className="service-state" role="status">Caricamento vista 3D…</small>}
           {sceneError && <small className="service-state error" role="status">Vista 3D non disponibile. Mappa 2D attiva.</small>}
-          {sceneReady && <small className="service-state">Piano di Mommio · altezze indicative</small>}
+          {sceneReady && <small className="service-state">Piano di Mommio{(!orthophotoVisible || satelliteVolumes) && " · altezze indicative"}</small>}
+          {sceneReady && orthophotoVisible && <button type="button" className={`button ${satelliteVolumes ? "primary" : "secondary"}`} aria-pressed={satelliteVolumes} onClick={() => setSatelliteVolumes(!satelliteVolumes)}>Volumi edifici</button>}
           {!sceneReady && orthophotoVisible && !orthophotoAtScale && <small className="service-state" role="status">Ingrandisci la mappa per vedere l’ortofoto.</small>}
           {!sceneReady && orthophotoVisible && orthophotoAtScale && orthophotoState === "loading" && <small className="service-state" role="status">Caricamento ortofoto…</small>}
           {!sceneReady && orthophotoVisible && orthophotoAtScale && orthophotoState === "error" && <small className="service-state error" role="status">Ortofoto non disponibile. Riprova riattivandola.</small>}
