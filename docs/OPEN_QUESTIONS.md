@@ -11,6 +11,7 @@
 - **TBD-MAP-003** — Authoritative geometry model for a Complex spanning several civics/extensions. Milestone 2 indicates a Complex through its associated civic features.
 - **TBD-MAP-004** — Reliable official WFS availability. The endpoint tested on 2026-09-11 returned Access Denied, so no WFS capability is claimed.
 - **TBD-MAP-006** — Whether a future paid provider supplies stable parcel geometry/identity and which licensed fields it may enrich. It must extend the confirmed association and cannot infer ownership.
+- **TBD-MAP-007** — Coverage and service capacity beyond the Piano di Mommio 3D pilot. A source for measured building heights or terrain elevation and any publication outside the LAB require a separate decision.
 - **TBD-OCR-001** — Final location, capacity, synchronous/queued mode, retry lease and service-level requirements for the separate free/self-hosted PaddleOCR service.
 - **DEPLOYMENT BLOCKER OCR** — The self-hosted PP-OCRv6 service must be reachable from the application deployment. `127.0.0.1:8091` is a local LAB endpoint and cannot serve a Vercel deployment. This milestone restores the Complex UI/workflow but does not approve or invent a production host; live OCR on Vercel remains unavailable until hosting/networking is decided and verified.
 - **TBD-OCR-002** — Final privacy retention duration for photos, raw text and detections. Until approved, deletion is operator-driven; provenance metadata remains while the blob is removed.

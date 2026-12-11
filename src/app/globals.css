@@ -69,6 +69,10 @@
 .map-canvas{position:relative}
 .map-basemap-controls{position:absolute;top:10px;left:48px;z-index:5;display:grid;justify-items:start;gap:6px;max-width:calc(100% - 60px);pointer-events:none}
 .map-basemap-controls>*{pointer-events:auto}
+.map-view-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.map-canvas > .geocensus-scene{position:absolute;inset:0;visibility:hidden}
+.show-geocensus-scene .geocensus-map{visibility:hidden}
+.show-geocensus-scene .geocensus-scene{visibility:visible}
 .map-basemap-controls .button,.map-opacity{box-shadow:0 2px 8px rgba(7,26,45,.22)}
 .map-opacity{display:grid;gap:3px;padding:6px 10px;background:white;border-radius:8px;font-size:.75rem;font-weight:700}
 .map-opacity input{width:120px;min-height:20px;margin:0;padding:0;accent-color:#087985}

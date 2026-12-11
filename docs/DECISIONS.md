@@ -1,5 +1,7 @@
 # Decisions
 
+- **DEC-066** — The approved Piano di Mommio **LAB EXPERIMENT** adds a bounded 3D viewer using MapLibre GL JS, loaded after an explicit click. The default 2D OpenLayers view remains the operational map. Public OpenFreeMap vector tiles supply context and indicative building volumes. GEOscopio and the AdE overlay each use one bounded georeferenced image for the pilot. Both renderers use the existing free AdE point query and share the application filters and civic projection. The 3D click intersects the cadastral ground layer; OpenStreetMap footprints and height estimates have no role in determining a parcel.
+
 - **DEC-065** — The approved Piano di Mommio **LAB EXPERIMENT** adds an opt-in orthophoto background to the GeoCensimento map using the 2023 Regione Toscana GEOscopio WMS. OpenLayers loads one attributed image at detail scale directly in EPSG:3857 over the street basemap. The cadastral image and parcel query remain separate layers, with an opacity control for cadastral footprints over the orthophoto.
 
 - **DEC-064** — The route-level `loading.tsx` panels introduced by DEC-062 are withdrawn after operator feedback: replacing the current page with an almost empty loading card is disruptive. On client navigation, keep the existing page visible until the destination is ready. This UX correction does not alter the data-layer optimizations or imply a measured performance gain.

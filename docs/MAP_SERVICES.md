@@ -15,6 +15,10 @@ Verification date: 2026-09-11. These facts come from live official capabilities 
 - Public WMS layer: `rt_ofc.5k23.32bit` from [GEOscopio OFC_RT](https://www502.regione.toscana.it/geoscopio/servizi/wms/OFC_RT.htm).
 - A live GetMap returned HTTP 200, PNG and `Access-Control-Allow-Origin: *` in EPSG:3857 on 2026-12-10. The optional source sends requests at detail scale only. Piano di Mommio is the LAB reference area.
 
+## OpenFreeMap buildings for the bounded 3D pilot
+
+The public [OpenFreeMap](https://openfreemap.org/) `planet` TileJSON provides OpenStreetMap/OpenMapTiles data. The `building` source layer includes `render_height`, `render_min_height` and `hide_3d`. These inputs support illustrative volumes, with attribution on the map. The scene uses one EPSG:4258 raster at 1800 × 1750 for each enabled WMS layer. A GetMap probe confirmed that the smaller pilot extent is needed for AdE to return footprints at this resolution.
+
 ## Agenzia delle Entrate cadastral WMS
 
 - Official endpoint: `https://wms.cartografia.agenziaentrate.gov.it/inspire/wms/ows01.php`.

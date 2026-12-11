@@ -13,6 +13,12 @@ export const tuscanyOrthophotoProvider = {
   maxResolution: 12,
 };
 
+export const pianoDiMommioScene = {
+  center: [10.273, 43.910] as [number, number],
+  bounds: [10.263, 43.902, 10.283, 43.918] as [number, number, number, number],
+  vectorTiles: "https://tiles.openfreemap.org/planet",
+};
+
 export const italianRevenueCadastralProvider: CadastralMapProvider = {
   id: "ade-inspire-wms", title: "Fabbricati catastali — Agenzia delle Entrate", proxyUrl: "/api/map/cadastral",
   layer: "fabbricati", queryLayer: "CP.CadastralParcel", version: "1.3.0", attribution: "Agenzia delle Entrate — CC BY 4.0",

@@ -2,8 +2,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Satellite } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Box, Satellite } from "lucide-react";
 import Map from "ol/Map.js";
 import View from "ol/View.js";
 import Feature from "ol/Feature.js";
@@ -17,17 +17,18 @@ import OSM from "ol/source/OSM.js";
 import VectorSource from "ol/source/Vector.js";
 import Cluster from "ol/source/Cluster.js";
 import { Circle as CircleStyle, Fill, Stroke, Style, Text } from "ol/style.js";
-import { fromLonLat } from "ol/proj.js";
+import { fromLonLat, toLonLat } from "ol/proj.js";
 import { boundingExtent } from "ol/extent.js";
 import type { CensusRecord, CensusZone, Civic, Complex, Operator, Street } from "@/domain/census";
 import type { AddressAccess } from "@/domain/territory";
 import { CENSUS_OPERATIONAL_STATUS_VISUALS, deriveCensusOperationalStatus, operationalStatusLabel, type CensusOperationalSettings } from "@/domain/census-operational-status";
 import { geoCensusHref, MAP_STATUS_PRECEDENCE, markerColor, projectGeoCensus, type CivicMapFeature, type GeoCensusFilters } from "@/domain/geocensus";
-import { italianRevenueCadastralProvider, osmBasemapProvider, tuscanyOrthophotoProvider } from "@/services/map-providers";
+import { italianRevenueCadastralProvider, osmBasemapProvider, pianoDiMommioScene, tuscanyOrthophotoProvider } from "@/services/map-providers";
 import { ensureEtrs89Projection, ETRS89_CODE } from "@/services/map-projections";
 import { anncsuToWebMercator } from "@/services/anncsu-projection";
 import { resolveCadastralTerritory, type CadastralFeatureInfo } from "@/services/cadastral-feature";
 import { CadastralServicesPanel } from "@/features/cadastral/cadastral-services-panel";
+import type { SceneCamera, SceneMarker } from "./geocensus-scene";
 
 type Props = { records: CensusRecord[]; civics: Civic[]; accesses?: AddressAccess[]; zones: CensusZone[]; streets: Street[]; complexes: Complex[]; operators: Operator[]; settings: CensusOperationalSettings; today: string; initialFilters: GeoCensusFilters; paidAuthorized:boolean };
 function mapCoordinate({ longitude, latitude, coordinateCrs }: CivicMapFeature) {
@@ -39,6 +40,13 @@ type GeocodingResponse = { results?: Array<{ label: string; longitude: number; l
 export function GeoCensusMap({ records, civics, accesses, zones, streets, complexes, operators, settings, today, initialFilters, paidAuthorized }: Props) {
   const targetRef = useRef<HTMLDivElement>(null); const mapRef = useRef<Map | null>(null); const sourceRef = useRef(new VectorSource()); const cadastralSourceRef=useRef<ImageWMS|null>(null);
   const imageLayersRef = useRef<{ orthophoto: ImageLayer<ImageWMS>; cadastral: ImageLayer<ImageWMS> } | null>(null);
+  const parcelSourceRef = useRef<ImageWMS | null>(null);
+  const parcelRequestRef = useRef<AbortController | null>(null);
+  const latestSceneCamera = useRef<SceneCamera | null>(null);
+  const [Scene, setScene] = useState<typeof import("./geocensus-scene").default>();
+  const [sceneCamera, setSceneCamera] = useState<SceneCamera | null>(null);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [sceneError, setSceneError] = useState(false);
   const [filters, setFilters] = useState(initialFilters); const [filtersOpen, setFiltersOpen] = useState(true); const [cadastralVisible, setCadastralVisible] = useState(true);
   const [orthophotoVisible, setOrthophotoVisible] = useState(false);
   const [orthophotoAtScale, setOrthophotoAtScale] = useState(false);
@@ -48,12 +56,37 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
   const [search, setSearch] = useState(initialFilters.query ?? ""); const [searchMessage, setSearchMessage] = useState("");
   const [contextState, setContextState] = useState<"idle" | "locating" | "centered" | "error">("idle");
   const projection = useMemo(() => projectGeoCensus({ records, civics, accesses, zones, streets, complexes, filters, settings, today }), [records, civics, accesses, zones, streets, complexes, filters, settings, today]);
+  const sceneMarkers = useMemo<SceneMarker[]>(() => sceneCamera ? projection.features.map(feature => {
+    const [lon, lat] = toLonLat(mapCoordinate(feature));
+    return {
+      id: feature.civicId, coordinates: [lon, lat], count: feature.records.length,
+      color: feature.records.length ? markerColor(feature.status) : "#64748b",
+      stroke: feature.complexNames.length ? "#6f46a5" : feature.locationStatus === "AUTO_GEOLOCATED" ? "#f2a93b" : "#ffffff",
+    };
+  }) : [], [sceneCamera, projection.features]);
+
+  const loadParcel = useCallback(async (coordinate: number[], resolution: number) => {
+    const url = parcelSourceRef.current?.getFeatureInfoUrl(coordinate, resolution, "EPSG:3857", { INFO_FORMAT: "text/html" });
+    if (!url) return;
+    parcelRequestRef.current?.abort();
+    const controller = new AbortController();
+    parcelRequestRef.current = controller;
+    setCadastralInfo("loading");
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      const body = await response.json() as { feature: CadastralFeatureInfo | null };
+      if (!controller.signal.aborted) setCadastralInfo(response.ok ? body.feature ?? "empty" : "error");
+    } catch {
+      if (!controller.signal.aborted) setCadastralInfo("error");
+    }
+  }, []);
 
   useEffect(() => {
     if (!targetRef.current || mapRef.current) return;
     ensureEtrs89Projection();
     const cadastral = createCadastralImageSource();
-    const parcelInfo = new ImageWMS({ url: italianRevenueCadastralProvider.proxyUrl, projection: ETRS89_CODE, params: { LAYERS: italianRevenueCadastralProvider.queryLayer }, hidpi:false, ratio: 1 });cadastralSourceRef.current=cadastral;
+    parcelSourceRef.current = new ImageWMS({ url: italianRevenueCadastralProvider.proxyUrl, projection: ETRS89_CODE, params: { LAYERS: italianRevenueCadastralProvider.queryLayer }, hidpi:false, ratio: 1 });
+    cadastralSourceRef.current = cadastral;
     cadastral.on("imageloadstart", () => setCadastralState("loading")); cadastral.on("imageloadend", () => setCadastralState("ready")); cadastral.on("imageloaderror", () => setCadastralState("error"));
     const cluster = new Cluster({ distance: 48, minDistance: 18, source: sourceRef.current });
     const vector = new VectorLayer({ source: cluster, style: (feature) => {
@@ -80,17 +113,14 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
       target: targetRef.current, view,
       layers: [new TileLayer({ source: new OSM({ url: osmBasemapProvider.tileUrl, attributions: osmBasemapProvider.attribution }) }), orthophoto, cadastralLayer, vector],
     });
-    map.on("singleclick", async (event) => {
+    map.on("singleclick", (event) => {
       const hit = map.forEachFeatureAtPixel(event.pixel, (feature) => feature);
       if (hit) {
         const children = hit.get("features") as Feature<Point>[]; const payloads = children.map((child) => child.get("payload") as CivicMapFeature);
         if (children.length > 1 && (map.getView().getZoom() ?? 0) < 17) { map.getView().fit(boundingExtent(children.map((child) => (child.getGeometry() as Point).getCoordinates())), { padding: [80, 80, 80, 80], maxZoom: 17, duration: 250 }); }
         setSelected(payloads); setCadastralInfo(null);
-      }
-      const url = parcelInfo.getFeatureInfoUrl(event.coordinate, map.getView().getResolution()!, "EPSG:3857", { INFO_FORMAT: "text/html" });
-      if (!url) return; if(!hit)setSelected([]); setCadastralInfo("loading");
-      try { const response = await fetch(url); const body = await response.json() as { feature: CadastralFeatureInfo | null }; setCadastralInfo(response.ok ? body.feature ?? "empty" : "error"); }
-      catch { setCadastralInfo("error"); }
+      } else setSelected([]);
+      void loadParcel(event.coordinate, view.getResolution()!);
     });
     mapRef.current = map;
     return () => {
@@ -98,8 +128,10 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
       mapRef.current = null;
       cadastralSourceRef.current = null;
       imageLayersRef.current = null;
+      parcelSourceRef.current = null;
+      parcelRequestRef.current?.abort();
     };
-  }, []);
+  }, [loadParcel]);
 
   useEffect(() => {
     const features = projection.features.map((payload) => {
@@ -111,11 +143,11 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
 
   useEffect(() => {
     const layers = imageLayersRef.current;
-    if (!layers) return;
+    if (!layers || sceneReady) return;
     layers.orthophoto.setVisible(orthophotoVisible);
     layers.cadastral.setVisible(cadastralVisible);
     layers.cadastral.setOpacity(orthophotoVisible && orthophotoAtScale && orthophotoState === "ready" ? cadastralOpacity / 100 : 0.92);
-  }, [cadastralVisible, orthophotoVisible, orthophotoAtScale, orthophotoState, cadastralOpacity]);
+  }, [cadastralVisible, orthophotoVisible, orthophotoAtScale, orthophotoState, cadastralOpacity, sceneReady]);
   useEffect(() => { window.history.replaceState(null, "", geoCensusHref(filters)); }, [filters]);
 
   useEffect(() => {
@@ -135,12 +167,56 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
     return () => controller.abort();
   }, [accesses, filters.streetId, filters.zoneId, projection.features.length, projection.firstMissingAddress, records, streets, zones]);
 
+  function closeScene(keepCamera = false) {
+    const camera = latestSceneCamera.current;
+    const view = mapRef.current?.getView();
+    if (keepCamera && sceneReady && view && camera) {
+      view.setCenter(fromLonLat(camera.center));
+      view.setZoom(camera.zoom + 1);
+    }
+    setSceneCamera(null);
+    setSceneReady(false);
+  }
+
+  function sceneUnavailable() {
+    closeScene();
+    setSceneError(true);
+  }
+
+  async function toggleScene() {
+    if (sceneCamera) {
+      closeScene(true);
+      return;
+    }
+    const view = mapRef.current?.getView();
+    if (!view?.getCenter()) return;
+    const [lon, lat] = toLonLat(view.getCenter()!);
+    const [west, south, east, north] = pianoDiMommioScene.bounds;
+    const inside = lon >= west && lon <= east && lat >= south && lat <= north;
+    const camera: SceneCamera = {
+      center: inside ? [lon, lat] : pianoDiMommioScene.center,
+      zoom: inside ? Math.min(19, Math.max(15.5, (view.getZoom() ?? 17) - 1)) : 16.4,
+    };
+    latestSceneCamera.current = camera;
+    setSceneError(false);
+    setSceneCamera(camera);
+    if (Scene) return;
+    try {
+      const { default: SceneComponent } = await import("./geocensus-scene");
+      setScene(() => SceneComponent);
+    } catch {
+      sceneUnavailable();
+    }
+  }
+
   const update = (key: keyof GeoCensusFilters, value: string | boolean) => {
+    if (key === "zoneId" || key === "streetId") closeScene();
     setSelected([]); setContextState("idle");
     setFilters((current) => ({ ...current, [key]: value || undefined, ...(key === "zoneId" ? { streetId: undefined } : {}) }));
   };
   async function runSearch(event: React.FormEvent) {
     event.preventDefault(); const needle = search.trim().toLocaleLowerCase("it"); if (!needle) return;
+    closeScene();
     const internal = projection.features.find((feature) => feature.address.toLocaleLowerCase("it").includes(needle));
     if (internal && mapRef.current) {
       mapRef.current.getView().animate({ center: mapCoordinate(internal), zoom: 18, duration: 250 });
@@ -163,26 +239,47 @@ export function GeoCensusMap({ records, civics, accesses, zones, streets, comple
       <label>Attività<select aria-label="Attività mappa" value={filters.operationalStatus ?? ""} onChange={(event) => update("operationalStatus", event.target.value)}><option value="">Tutte</option><option value="never">Mai contattati</option><option value="staleNews">Notizie non aggiornate</option><option value="recallOverdue">Ricontatti scaduti</option><option value="actionRequired">Solo attività da fare</option></select></label>
       <label>Perizia<select aria-label="Perizia mappa" value={filters.appraised ?? ""} onChange={(event) => update("appraised", event.target.value)}><option value="">Tutte</option><option value="true">Sì</option><option value="false">No</option></select></label>
       <label className="map-checkbox"><input type="checkbox" checked={Boolean(filters.onlyComplexes)} onChange={(event) => update("onlyComplexes", event.target.checked)}/> Solo contatti in Complessi</label>
-      <button className="text-button" onClick={() => { setSelected([]); setContextState("idle"); setFilters({}); }}>Reimposta filtri</button>
+      <button className="text-button" onClick={() => { closeScene(); setSelected([]); setContextState("idle"); setFilters({}); }}>Reimposta filtri</button>
     </>}</aside>
     <section className="map-workspace">
       <div className="map-toolbar"><strong>{projection.visibleRecordCount} contatti · {projection.verifiedCivicCount} civici verificati</strong>{accesses && <span>{projection.anncsuCivicCount} civici con posizione ANNCSU</span>}<span>{projection.autoGeolocatedCivicCount} da verificare · {projection.notGeolocatedCivicCount} non localizzati</span><label><input type="checkbox" checked={cadastralVisible} onChange={(event) => setCadastralVisible(event.target.checked)}/> Cartografia catastale</label><small className={`service-state ${cadastralState}`}>{cadastralState === "ready" ? "Cartografia catastale disponibile" : cadastralState === "error" ? "Cartografia non caricata" : "Caricamento cartografia catastale"}</small>{cadastralState==="error"&&<button type="button" className="text-button" onClick={()=>{setCadastralState("loading");cadastralSourceRef.current?.refresh()}}>Riprova</button>}</div>
-      <div className="map-canvas">
+      <div className={`map-canvas ${sceneReady ? "show-geocensus-scene" : ""}`}>
         <div ref={targetRef} className="geocensus-map" aria-label="Mappa GeoCensimento"/>
+        {sceneCamera && Scene && <Scene
+          camera={sceneCamera} markers={sceneMarkers} satellite={orthophotoVisible} cadastre={cadastralVisible}
+          opacity={orthophotoVisible ? cadastralOpacity / 100 : 0.92}
+          onMove={camera => { latestSceneCamera.current = camera; }}
+          onReady={() => setSceneReady(true)}
+          onUnavailable={sceneUnavailable}
+          onSelect={(coordinates, zoom, civicId) => {
+            const feature = projection.features.find(point => point.civicId === civicId);
+            setSelected(feature ? [feature] : []);
+            const resolution = mapRef.current?.getView().getResolutionForZoom(zoom + 1);
+            if (resolution) void loadParcel(fromLonLat(coordinates), resolution);
+          }}
+        />}
         <div className="map-basemap-controls">
-          <button type="button" className={`button ${orthophotoVisible ? "primary" : "secondary"}`} aria-pressed={orthophotoVisible} onClick={() => {
-            if (!orthophotoVisible && orthophotoState === "error") {
-              imageLayersRef.current?.orthophoto.getSource()?.refresh();
-              setOrthophotoState("loading");
-            }
-            setOrthophotoVisible(!orthophotoVisible);
-          }}>
-            <Satellite size={16} aria-hidden="true"/> Vista satellitare
-          </button>
-          {orthophotoVisible && !orthophotoAtScale && <small className="service-state" role="status">Ingrandisci la mappa per vedere l’ortofoto.</small>}
-          {orthophotoVisible && orthophotoAtScale && orthophotoState === "loading" && <small className="service-state" role="status">Caricamento ortofoto…</small>}
-          {orthophotoVisible && orthophotoAtScale && orthophotoState === "error" && <small className="service-state error" role="status">Ortofoto non disponibile. Riprova riattivandola.</small>}
-          {orthophotoVisible && orthophotoAtScale && orthophotoState === "ready" && cadastralVisible && <label className="map-opacity">
+          <div className="map-view-buttons">
+            <button type="button" className={`button ${orthophotoVisible ? "primary" : "secondary"}`} aria-pressed={orthophotoVisible} onClick={() => {
+              if (!orthophotoVisible && orthophotoState === "error") {
+                imageLayersRef.current?.orthophoto.getSource()?.refresh();
+                setOrthophotoState("loading");
+              }
+              setOrthophotoVisible(!orthophotoVisible);
+            }}>
+              <Satellite size={16} aria-hidden="true"/> Vista satellitare
+            </button>
+            <button type="button" className={`button ${sceneCamera ? "primary" : "secondary"}`} aria-pressed={Boolean(sceneCamera)} onClick={() => void toggleScene()}>
+              <Box size={16} aria-hidden="true"/> Vista 3D
+            </button>
+          </div>
+          {sceneCamera && !sceneReady && <small className="service-state" role="status">Caricamento vista 3D…</small>}
+          {sceneError && <small className="service-state error" role="status">Vista 3D non disponibile. Mappa 2D attiva.</small>}
+          {sceneReady && <small className="service-state">Piano di Mommio · altezze indicative</small>}
+          {!sceneReady && orthophotoVisible && !orthophotoAtScale && <small className="service-state" role="status">Ingrandisci la mappa per vedere l’ortofoto.</small>}
+          {!sceneReady && orthophotoVisible && orthophotoAtScale && orthophotoState === "loading" && <small className="service-state" role="status">Caricamento ortofoto…</small>}
+          {!sceneReady && orthophotoVisible && orthophotoAtScale && orthophotoState === "error" && <small className="service-state error" role="status">Ortofoto non disponibile. Riprova riattivandola.</small>}
+          {orthophotoVisible && cadastralVisible && (sceneReady || (orthophotoAtScale && orthophotoState === "ready")) && <label className="map-opacity">
             Opacità catasto
             <input type="range" min={10} max={100} step={5} value={cadastralOpacity} onChange={(event) => setCadastralOpacity(event.currentTarget.valueAsNumber)}/>
           </label>}

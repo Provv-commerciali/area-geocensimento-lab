@@ -376,3 +376,9 @@ Il WMS AdE risponde tramite il proxy locale con PNG HTTP 200 e 28.296 pixel aran
 Il pulsante “Vista satellitare” accanto allo zoom attiva lo sfondo GEOscopio 2023 in scala di dettaglio. Il cursore regola la sovrapposizione catastale e mantiene la scelta quando si torna alla vista stradale e si riattiva l’ortofoto. Il WMS regionale è pubblico e caricato direttamente con CORS. Il pulsante Catasto e GetFeatureInfo usano il percorso esistente.
 
 Verifica Chromium sulla demo locale a Piano di Mommio con immagini GEOscopio reali, overlay e interrogazione AdE serviti dal proxy LAB pubblicato. Verificati ortofoto e fabbricati nello stesso viewport, foglio 1 particella 786 e pulsante entro la mappa a 390 px. Lo smoke Playwright con fixture copre l’attivazione esplicita, il controllo dell’opacità e la scheda particella.
+
+## 2026-12-10 — Vista 3D pilota a Piano di Mommio
+
+Il riferimento Tecnocasa mostra una mappa inclinata con volumi OpenMapTiles/OpenStreetMap. Il LAB aggiunge un pulsante Vista 3D e carica MapLibre GL JS su richiesta. OpenFreeMap fornisce i volumi indicativi. Le immagini GEOscopio e AdE sono opzionali e il catasto rimane interrogabile sulla superficie. Il passaggio conserva il punto di osservazione se è dentro l’area pilota e il ritorno ripristina la navigazione OpenLayers. MapLibre 5.24.1 conserva il worker integrato, dopo aver riprodotto il mancato caricamento del worker separato di MapLibre 6 con Turbopack.
+
+Sulla demo locale in Chromium, con servizi reali, il primo fotogramma del 3D è comparso dopo circa 1,05 s in una prova. Le due viste hanno entrambe restituito F035, foglio 1, particella 572 per lo stesso punto. Verificata anche la sovrapposizione di ortofoto e fabbricati, e la posizione del pulsante su viewport da 390 px. Nessun confronto prestazionale con Tecnocasa. Modifica locale da pubblicare.
